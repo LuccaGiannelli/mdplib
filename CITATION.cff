@@ -28,7 +28,7 @@ authors:
     name-suffix: Junior
     given-names: Luiz Carlos
     affiliation: "Autoridade Portuária de Santos (APS), Brazil"
-version: 1.0.4
+version: 1.1.0
 date-released: "2026-10-06"
 doi: 10.5281/zenodo.23188772
 license: MIT

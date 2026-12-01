@@ -10,6 +10,7 @@ from mdp._core import _mdp_core
 from mdp.algorithms.vi import VI, VIGS
 from mdp.algorithms.pi import PI
 from mdp.algorithms.rl import QLearning, SARSA
+from mdp.algorithms.robust import RVI, robust_policy_evaluation
 
 
 #******************************************************************
@@ -20,7 +21,7 @@ class MDP(object):
     """
     Markov Decision Process with infinite horizon and discount factor.
 
-    The computational core (VI, VIGS, PI, Q-Learning, SARSA) runs in C++
+    The computational core (VI, VIGS, PI, Q-Learning, SARSA, RVI) runs in C++
     via pybind11. The Python interface stays the same.
 
     Parameters
@@ -94,6 +95,8 @@ class MDP(object):
     PI        = PI
     QLearning = QLearning
     SARSA     = SARSA
+    RVI       = RVI
+    robust_policy_evaluation = robust_policy_evaluation
 
 
     #****************************************************

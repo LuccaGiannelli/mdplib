@@ -502,6 +502,228 @@ py::dict sarsa_cpp(
 
 
 // ─────────────────────────────────────────────────────────────────
+// ROBUST MDP — worst-case distribution of one (s,a)
+// ─────────────────────────────────────────────────────────────────
+
+// interval: max(0, p0 - radius) <= p <= min(1, p0 + radius)
+std::vector<double> worst_interval_cpp(
+    const std::vector<double>& p0,
+    const std::vector<double>& q,
+    double radius
+) {
+    int n = (int)p0.size();
+    std::vector<double> p(n), p_high(n);
+    double rest = 1.0;
+    for (int i = 0; i < n; i++) {
+        p[i]      = std::max(0.0, p0[i] - radius);
+        p_high[i] = std::min(1.0, p0[i] + radius);
+        rest -= p[i];
+    }
+
+    // gives the remaining mass to the worst successors first
+    std::vector<int> order(n);
+    for (int i = 0; i < n; i++) order[i] = i;
+    std::stable_sort(order.begin(), order.end(), [&](int i, int j) { return q[i] < q[j]; });
+
+    for (int k = 0; k < n && rest > 0; k++) {
+        int i = order[k];
+        double add = std::min(p_high[i] - p[i], rest);
+        p[i] += add;
+        rest -= add;
+    }
+    return p;
+}
+
+// l1: ||p - p0||_1 <= radius
+std::vector<double> worst_l1_cpp(
+    const std::vector<double>& p0,
+    const std::vector<double>& q,
+    double radius
+) {
+    int n = (int)p0.size();
+    std::vector<double> p = p0;
+
+    int worst = 0;
+    for (int i = 1; i < n; i++)
+        if (q[i] < q[worst]) worst = i;
+
+    // moving a mass m costs 2m in the l1 norm
+    double mass = std::min(radius / 2.0, 1.0 - p0[worst]);
+    p[worst] += mass;
+
+    // takes the mass from the best successors
+    std::vector<int> order(n);
+    for (int i = 0; i < n; i++) order[i] = i;
+    std::stable_sort(order.begin(), order.end(), [&](int i, int j) { return q[i] > q[j]; });
+
+    for (int k = 0; k < n && mass > 0; k++) {
+        int i = order[k];
+        if (i == worst) continue;
+        double take = std::min(p[i], mass);
+        p[i] -= take;
+        mass -= take;
+    }
+    return p;
+}
+
+// robust Q(s,a): same as calc_qa, but with the worst-case probabilities
+inline double calc_qa_robust(
+    const double* mt_data, int ncols,
+    int start, int end,
+    const std::vector<double>& vn,
+    double gamma,
+    int uncertainty,
+    double radius
+) {
+    if (radius <= 0.0)
+        return calc_qa(mt_data, ncols, start, end, vn, gamma);
+
+    std::vector<double> p0, q;
+    for (int l = start; l < end; l++) {
+        double prob  = mt_data[l * ncols + 3];
+        double rt    = mt_data[l * ncols + 4];
+        int    nS1   = (int)mt_data[l * ncols + 2];
+        p0.push_back(prob);
+        q.push_back(rt + gamma * vn[nS1]);
+    }
+
+    std::vector<double> p;
+    if (uncertainty == 0) p = worst_l1_cpp(p0, q, radius);
+    else                  p = worst_interval_cpp(p0, q, radius);
+
+    double va = 0.0;
+    for (int i = 0; i < (int)p.size(); i++)
+        va += p[i] * q[i];
+    return va;
+}
+
+
+// ─────────────────────────────────────────────────────────────────
+// ROBUST VALUE ITERATION (Jacobi)
+// ─────────────────────────────────────────────────────────────────
+
+py::dict rvi_cpp(
+    py::array_t<double> mt_arr,
+    const TransitionIndex& index,
+    int dimS,
+    double gamma,
+    double tol,
+    std::vector<double> v0,
+    int max_iter,
+    int norm_type,
+    int uncertainty,    // 0 = l1, 1 = interval
+    double radius
+) {
+    const double* mt_data = mt_arr.data();
+    int ncols = mt_arr.shape(1);
+
+    std::vector<double> vn  = v0;
+    std::vector<double> vn1(dimS, 0.0);
+    std::vector<int>    an1(dimS, 0);
+
+    int n = 0;
+    bool converged = false;
+
+    while (!converged) {
+        n++;
+
+        for (int sn = 0; sn < dimS; sn++) {
+            double vamax = -std::numeric_limits<double>::infinity();
+            int    amax  = 0;
+
+            for (int aj = 0; aj < (int)index[sn].size(); aj++) {
+                int start = index[sn][aj].first;
+                int end   = index[sn][aj].second;
+                double va = calc_qa_robust(mt_data, ncols, start, end, vn, gamma, uncertainty, radius);
+
+                if (va > vamax) {
+                    vamax = va;
+                    amax  = (int)mt_data[start * ncols + 1];
+                }
+            }
+            vn1[sn] = vamax;
+            an1[sn] = amax;
+        }
+
+        double norm;
+        if      (norm_type == 0) norm = relative_sup_norm(vn1, vn);
+        else if (norm_type == 1) norm = sup_norm(vn1, vn);
+        else                     norm = euclidean_norm(vn1, vn);
+
+        if (n >= max_iter || norm < tol)
+            converged = true;
+        else
+            vn = vn1;
+    }
+
+    py::dict result;
+    result["value"]      = vn1;
+    result["policy_idx"] = an1;
+    result["n_iter"]     = n;
+    return result;
+}
+
+
+// ─────────────────────────────────────────────────────────────────
+// ROBUST POLICY EVALUATION (fixed policy, worst case)
+// ─────────────────────────────────────────────────────────────────
+
+py::dict robust_eval_cpp(
+    py::array_t<double> mt_arr,
+    const TransitionIndex& index,
+    int dimS,
+    std::vector<int> policy_idx,
+    double gamma,
+    double tol,
+    int max_iter,
+    int norm_type,
+    int uncertainty,
+    double radius
+) {
+    const double* mt_data = mt_arr.data();
+    int ncols = mt_arr.shape(1);
+
+    // range in the transition matrix for the given policy
+    std::vector<std::pair<int,int>> policy_range(dimS, {0, 0});
+    for (int sn = 0; sn < dimS; sn++)
+        for (int aj = 0; aj < (int)index[sn].size(); aj++)
+            if ((int)mt_data[index[sn][aj].first * ncols + 1] == policy_idx[sn])
+                policy_range[sn] = index[sn][aj];
+
+    std::vector<double> vn(dimS, 0.0);
+    std::vector<double> vn1(dimS, 0.0);
+
+    int n = 0;
+    bool converged = false;
+
+    while (!converged) {
+        n++;
+
+        for (int sn = 0; sn < dimS; sn++) {
+            int start = policy_range[sn].first;
+            int end   = policy_range[sn].second;
+            vn1[sn] = calc_qa_robust(mt_data, ncols, start, end, vn, gamma, uncertainty, radius);
+        }
+
+        double norm;
+        if      (norm_type == 0) norm = relative_sup_norm(vn1, vn);
+        else if (norm_type == 1) norm = sup_norm(vn1, vn);
+        else                     norm = euclidean_norm(vn1, vn);
+
+        if (n >= max_iter || norm < tol)
+            converged = true;
+        else
+            vn = vn1;
+    }
+
+    py::dict result;
+    result["value"]  = vn1;
+    result["n_iter"] = n;
+    return result;
+}
+
+
+// ─────────────────────────────────────────────────────────────────
 // PYBIND11 MODULE
 // ─────────────────────────────────────────────────────────────────
 
@@ -525,6 +747,15 @@ PYBIND11_MODULE(_mdp_core, m) {
 
     m.def("sarsa_cpp", &sarsa_cpp,
           "SARSA in C++.");
+
+    m.def("rvi_cpp", &rvi_cpp,
+          "Robust Value Iteration in C++.");
+
+    m.def("robust_eval_cpp", &robust_eval_cpp,
+          "Robust policy evaluation in C++.");
+
+    m.def("worst_l1_cpp",       &worst_l1_cpp);
+    m.def("worst_interval_cpp", &worst_interval_cpp);
 
     m.def("sup_norm",          &sup_norm);
     m.def("relative_sup_norm", &relative_sup_norm);

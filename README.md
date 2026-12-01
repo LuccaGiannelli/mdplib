@@ -11,6 +11,7 @@ Implements:
 - **Value Iteration** (Jacobi and Gauss-Seidel variants)
 - **Policy Iteration**
 - **Q-Learning** and **SARSA** (model-free reinforcement learning)
+- **Robust Value Iteration** (worst case over uncertain transition probabilities)
 
 ## Installation
 
@@ -64,6 +65,29 @@ See [`examples/basic_example.py`](examples/basic_example.py) for a complete exam
 | `PI`   | Policy Iteration |
 | `QLearning` | Q-Learning (off-policy TD control) |
 | `SARSA`     | SARSA (on-policy TD control) |
+| `RVI`       | Robust Value Iteration (worst-case transition probabilities) |
+| `robust_policy_evaluation` | Worst-case value of a fixed policy |
+
+## Robust MDPs
+
+When the transition probabilities are estimated from data they may be wrong. `RVI` finds the policy with the best value in the worst case, when the probabilities of each `(s, a)` can move inside an uncertainty set around the nominal ones:
+
+| `uncertainty` | Uncertainty set |
+|---------------|-----------------|
+| `'l1'`        | `sum(abs(p - p0)) <= radius` |
+| `'interval'`  | `abs(p - p0) <= radius` for each next state |
+
+With `radius=0`, `RVI` gives the same result as `VI`. `robust_policy_evaluation` returns the worst-case value of any policy, so the VI and RVI policies can be compared:
+
+```python
+problem.RVI(gamma=0.9, tol=1e-6, uncertainty='l1', radius=0.2)
+problem.print_results()
+
+problem.VI(gamma=0.9, tol=1e-6)
+v_vi = problem.robust_policy_evaluation(problem.policy, 0.9, 1e-6, uncertainty='l1', radius=0.2)
+```
+
+See [`examples/robust_example.py`](examples/robust_example.py).
 
 ## Common parameters
 
@@ -77,6 +101,8 @@ See [`examples/basic_example.py`](examples/basic_example.py) for a complete exam
 | `norm_type` | 0 = relative sup norm, 1 = sup norm, 2 = euclidean norm |
 | `epsilon`   | Final epsilon for the epsilon-greedy policy (Q-Learning / SARSA) |
 | `alpha`     | Learning rate (Q-Learning / SARSA) |
+| `uncertainty` | `'l1'` or `'interval'` (RVI) |
+| `radius`    | Size of the uncertainty set (RVI) |
 
 ## How it works
 
@@ -100,7 +126,7 @@ After solving, results are available as:
 ## Tests
 
 ```bash
-pip install pytest
+pip install pytest scipy
 pytest tests/
 ```
 

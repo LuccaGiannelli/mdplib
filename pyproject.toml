@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "mdplib"
-version = "1.0.4"
+version = "1.1.0"
 description = "Library of algorithms for infinite-horizon, discounted Markov Decision Processes, with a C++ core"
 readme = "README.md"
 requires-python = ">=3.8"
@@ -14,16 +14,43 @@ authors = [
 license = "MIT"
 license-files = ["LICENSE"]
 dependencies = ["numpy", "pandas", "pybind11>=2.11"]
+keywords = [
+    "markov decision process",
+    "mdp",
+    "dynamic programming",
+    "value iteration",
+    "policy iteration",
+    "reinforcement learning",
+    "q-learning",
+    "sarsa",
+    "robust mdp",
+    "operations research",
+    "stochastic control",
+]
 classifiers = [
     "Development Status :: 4 - Beta",
+    "Intended Audience :: Science/Research",
+    "Intended Audience :: Education",
     "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Programming Language :: C++",
     "Operating System :: Microsoft :: Windows",
     "Operating System :: POSIX :: Linux",
     "Operating System :: MacOS",
+    "Topic :: Scientific/Engineering",
+    "Topic :: Scientific/Engineering :: Mathematics",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
 ]
 
 [project.urls]
+Homepage = "https://github.com/LuccaGiannelli/mdplib"
 Repository = "https://github.com/LuccaGiannelli/mdplib"
+Issues = "https://github.com/LuccaGiannelli/mdplib/issues"
+Changelog = "https://github.com/LuccaGiannelli/mdplib/releases"
 
 [tool.setuptools.packages.find]
 where = ["."]
