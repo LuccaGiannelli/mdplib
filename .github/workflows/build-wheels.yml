@@ -21,10 +21,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # macos-14 = Apple Silicon (arm64) only. Intel macOS (macos-13) is
+        # macos-15 = Apple Silicon (arm64) only. Intel macOS (macos-13) is
         # intentionally not built here; users on Intel Macs get the sdist
         # and need a C++17 compiler (Xcode Command Line Tools) to install.
-        os: [ubuntu-latest, windows-latest, macos-14]
+        os: [ubuntu-latest, windows-latest, macos-15]
     steps:
       - uses: actions/checkout@v4
 
